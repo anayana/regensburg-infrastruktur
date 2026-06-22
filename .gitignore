@@ -1,8 +1,9 @@
 # Quarto
 /.quarto/
 *_cache/
-*_files/
 /.Rproj.user/
+# Hinweis: *_files/ wird NICHT ignoriert – die Dateien werden für die
+# statische GitHub-Pages-Seite gebraucht.
 
 # System
 .DS_Store

@@ -1,0 +1,56 @@
+/*-- scss:defaults --*/
+// Stadt Regensburg – Branding-Layer (rot/sandstein, seriös)
+$reg-red:        #c8102e;
+$reg-red-dark:   #9e1b32;
+$reg-ink:        #1c2630;
+$reg-bg:         #faf8f4;
+$reg-stone:      #b8893b;
+$reg-stone-soft: #efe7d8;
+$reg-line:       #e7e0d4;
+
+$primary:        $reg-red;
+$body-bg:        $reg-bg;
+$body-color:     $reg-ink;
+$link-color:     $reg-red;
+$link-hover-color: $reg-red-dark;
+$headings-color: $reg-ink;
+
+/*-- scss:rules --*/
+#title-block-header.quarto-title-block{
+  background: linear-gradient(180deg, #fff 0%, $reg-stone-soft 100%);
+  border-top: 4px solid $reg-red;
+  border-bottom: 1px solid $reg-line;
+  padding: 1.6rem 1.6rem 1.2rem;
+  margin-bottom: 2rem;
+  border-radius: 0 0 6px 6px;
+}
+#title-block-header .title{ color: $reg-ink; font-weight: 700; letter-spacing: -.01em; }
+#title-block-header .subtitle{ color: $reg-red; font-weight: 600; }
+.quarto-title-meta-heading{
+  color: $reg-stone; text-transform: uppercase; font-size: .72rem; letter-spacing: .06em;
+}
+
+h2, .h2{
+  color: $reg-ink; font-weight: 700; padding-left: .7rem;
+  border-left: 5px solid $reg-red; margin-top: 2.4rem;
+  padding-bottom: .25rem; border-bottom: 1px solid $reg-line;
+}
+h3, .h3{ color: $reg-red-dark; font-weight: 600; }
+
+#TOC .nav-link, nav[role="doc-toc"] .nav-link{ color: #5a6470; border-left: 2px solid transparent; }
+#TOC .nav-link:hover{ color: $reg-red; }
+#TOC .nav-link.active, nav[role="doc-toc"] .active{
+  color: $reg-red !important; border-left: 2px solid $reg-red; font-weight: 600;
+}
+
+table.table thead, table thead{ background: $reg-red; color: #fff; }
+table.table thead th, table thead th{ color: #fff !important; border-color: $reg-red-dark !important; }
+table.table{ border: 1px solid $reg-line; border-radius: 6px; overflow: hidden; }
+table.table tbody tr:nth-child(odd){ background: #fff; }
+table.table tbody tr:nth-child(even){ background: #f4efe6; }
+caption, .table caption{ color: $reg-stone; font-style: italic; caption-side: bottom; padding-top: .4rem; }
+
+details.code-fold > summary{ color: $reg-red; font-weight: 600; }
+div.sourceCode{ border: 1px solid $reg-line; border-radius: 6px; background: #fcfaf6; }
+
+.callout.callout-important{ border-left-color: $reg-red; }

@@ -1,0 +1,9 @@
+# Quarto
+/.quarto/
+*_cache/
+*_files/
+/.Rproj.user/
+
+# System
+.DS_Store
+Thumbs.db

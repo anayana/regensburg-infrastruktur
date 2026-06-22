@@ -1,0 +1,191 @@
+---
+title: "Öffentliche Punkt-Infrastruktur Regensburg"
+subtitle: "Harmonisierung offener Geodaten, räumliche Auswertung je Stadtbezirk"
+author: "Angel"
+date: today
+lang: de
+format:
+  html:
+    toc: true
+    toc-depth: 2
+    code-fold: true
+    code-tools: true
+    theme: [cosmo, regensburg.scss]
+    fig-width: 9
+    fig-height: 9
+execute:
+  warning: false
+  message: false
+  cache: true
+---
+
+```{r setup}
+library(sf)
+library(tidyverse)
+library(knitr)
+
+# Die Quell-Polygone enthalten degenerierte Kanten (doppelte Stützpunkte).
+# Der sphärische s2-Engine lehnt diese ab; der planare GEOS-Engine toleriert
+# sie. Bei Stadtgröße ist der Punkt-in-Polygon-Verschnitt damit unverändert.
+sf_use_s2(FALSE)
+
+# Eingabe: die vier GeoJSON-Layer in den Unterordner data/ legen.
+# Bereits in WGS84 (EPSG:4326) – keine Reprojektion nötig.
+data_dir <- "data"
+gj <- function(file) st_read(file.path(data_dir, file), quiet = TRUE)
+```
+
+## Zweck
+
+Drei offene Punkt-Datensätze der Stadt Regensburg (Trinkbrunnen, Altglascontainer,
+Zierbrunnen) werden den statistischen Stadtbezirken räumlich zugeordnet und auf
+Versorgung sowie Metadatenqualität ausgewertet. Eingang sind bereinigte, einheitlich
+in WGS84 vorliegende GeoJSON-Layer. Das Ergebnis ist reproduzierbar: gleiche Eingabe,
+gleiche Karte, gleiche Tabellen.
+
+## Einlesen
+
+```{r read}
+trinkbrunnen <- gj("trinkbrunnen.geojson")     |> mutate(layer = "Trinkbrunnen")
+altglas      <- gj("altglascontainer.geojson") |> mutate(layer = "Altglascontainer")
+zierbrunnen  <- gj("brunnen_zier.geojson")     |> mutate(layer = "Zierbrunnen")
+districts    <- gj("stadtbezirke.geojson")     |> rename(bezirk = name) |>
+  st_make_valid()
+
+points <- bind_rows(
+  trinkbrunnen |> select(layer, name),
+  altglas      |> select(layer, name),
+  zierbrunnen  |> select(layer, name)
+)
+
+c(Trinkbrunnen = nrow(trinkbrunnen),
+  Altglas      = nrow(altglas),
+  Zierbrunnen  = nrow(zierbrunnen),
+  Stadtbezirke = nrow(districts))
+```
+
+## Räumlicher Verschnitt
+
+```{r join}
+points_joined <- st_join(points, districts["bezirk"], join = st_within)
+
+# Kontrolle: keine Punkte außerhalb aller Bezirke -> Geometrien passen zusammen.
+n_outside <- sum(is.na(points_joined$bezirk))
+stopifnot(n_outside == 0)
+
+glue::glue("Kontrolle: {nrow(points_joined)} Punkte den {nrow(districts)} ",
+           "Stadtbezirken zugeordnet — {n_outside} außerhalb. ",
+           "Die Geometrien passen zusammen.")
+```
+
+## Versorgung je Stadtbezirk
+
+```{r supply-table}
+counts <- points_joined |>
+  st_drop_geometry() |>
+  count(bezirk, layer) |>
+  pivot_wider(names_from = layer, values_from = n, values_fill = 0)
+
+supply <- districts |>
+  st_drop_geometry() |>
+  select(bezirk, hektar) |>
+  left_join(counts, by = "bezirk") |>
+  mutate(across(where(is.numeric), \(x) replace_na(x, 0))) |>
+  arrange(desc(hektar))
+
+supply |>
+  kable(digits = 0,
+        col.names = c("Stadtbezirk", "Fläche (ha)",
+                      "Altglas", "Trinkbrunnen", "Zierbrunnen"),
+        caption = "Öffentliche Punkt-Infrastruktur nach Stadtbezirk")
+```
+
+```{r supply-finding}
+ohne_trinkbrunnen <- supply |> filter(Trinkbrunnen == 0) |> nrow()
+glue::glue("Stadtbezirke ohne öffentlichen Trinkbrunnen: ",
+           "{ohne_trinkbrunnen} von {nrow(supply)}.")
+```
+
+## Karte
+
+```{r map}
+pal   <- c(Trinkbrunnen = "#d1242f", Altglascontainer = "#1f6feb", Zierbrunnen = "#7d4cdb")
+shape <- c(Trinkbrunnen = 8,         Altglascontainer = 16,        Zierbrunnen = 15)
+size  <- c(Trinkbrunnen = 4,         Altglascontainer = 1.4,       Zierbrunnen = 2)
+
+ggplot() +
+  geom_sf(data = districts, fill = NA, color = "grey60", linewidth = 0.3) +
+  geom_sf(data = points_joined,
+          aes(color = layer, shape = layer, size = layer)) +
+  scale_color_manual(values = pal,   name = NULL) +
+  scale_shape_manual(values = shape, name = NULL) +
+  scale_size_manual(values = size,   guide = "none") +
+  labs(title = "Öffentliche Punkt-Infrastruktur nach Stadtbezirk",
+       subtitle = "Open-Data-Harmonisierung, WGS84") +
+  theme_void(base_size = 12) +
+  theme(legend.position = "right")
+```
+
+## Datenqualität
+
+Befunde aus den Attributen – die Arbeitsliste für die datenhaltenden Fachämter.
+
+```{r quality}
+ag <- st_drop_geometry(altglas)
+zb <- st_drop_geometry(zierbrunnen)
+tb <- st_drop_geometry(trinkbrunnen)
+
+tibble(
+  Datensatz = c("Altglascontainer", "Zierbrunnen", "Zierbrunnen",
+                "Zierbrunnen", "Trinkbrunnen"),
+  Befund = c(
+    "BEZEICHNUNG identisch mit LAGEBESCHREIBUNG (redundante Spalte)",
+    "Feld ADRESSE durchgängig leer",
+    "Tippfehler 'keine Anbage' statt 'keine Angabe'",
+    "alle als 'kein Trinkwasser' gekennzeichnet – NICHT mit Trinkbrunnen mischen",
+    "Bildlinks defekt (leeres Verzeichnis bzw. zwei URLs verkettet)"
+  ),
+  Betroffen = c(
+    sum(ag$name == ag$lagebeschreibung, na.rm = TRUE),
+    sum(is.na(zb$adresse)),
+    sum(str_detect(zb$sitzmoeglichkeiten, "Anbage"), na.rm = TRUE),
+    sum(str_detect(zb$kategorie, "kein Trinkwasser"), na.rm = TRUE),
+    sum(!tb$image_ok, na.rm = TRUE)
+  ),
+  Gesamt = c(nrow(ag), nrow(zb), nrow(zb), nrow(zb), nrow(tb))
+) |>
+  kable(col.names = c("Datensatz", "Befund", "Betroffen", "Gesamt"),
+        caption = "Datenqualitäts-Befunde")
+```
+
+## Bevölkerungskontext und Granularität
+
+```{r population}
+# Optional: amtlicher GENESIS-Export (Latin-1, Semikolon). Wenn vorhanden, Stadt-
+# Gesamtwert auslesen; sonst zuletzt bekannter Stand (Q4 2025).
+pop_file <- file.path(data_dir, "12411-001.csv")
+einwohner <- if (file.exists(pop_file)) {
+  readLines(pop_file, encoding = "latin1", warn = FALSE) |>
+    str_subset("Regensburg \\(Krfr") |>
+    str_extract_all("[0-9]+") |> pluck(1) |> tail(1) |> as.integer()
+} else 151517L
+
+glue::glue("Regensburg gesamt: {format(einwohner, big.mark = '.')} Einwohner.")
+```
+
+::: {.callout-important}
+Die amtlichen Bevölkerungsdaten (Tabelle 12411) liegen nur auf **Stadtebene** vor,
+nicht je Stadtbezirk. Eine Pro-Kopf-Versorgung je Bezirk ist mit diesen Daten daher
+nicht berechenbar. Die Auswertung erfolgt deshalb über Fläche und absolute Zahl je
+Bezirk. Für eine Pro-Kopf-Analyse wäre gezielt ein Datensatz „Einwohner je
+Stadtbezirk" zu beschaffen.
+:::
+
+## Fazit
+
+Trinkbrunnen konzentrieren sich auf die zentralen Bezirke; die große Mehrheit der
+Stadtbezirke ist ohne öffentlichen Trinkbrunnen. Altglascontainer sind dagegen
+flächendeckend verteilt. Methodisch zeigt der Workflow die Kernaufgabe: heterogene
+offene Datensätze quellenkritisch prüfen (Zierbrunnen ≠ Trinkwasser), zu
+Verwaltungseinheiten aggregieren und Qualitätsmängel datensatzscharf an die Fachämter
+zurückspielen.
